@@ -14,13 +14,13 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static com.processing.api.support.Api.BIN;
-import static com.processing.api.support.Api.cardManagement;
+import static com.processing.api.support.Api.CARD_MANAGEMENT;
 import static com.processing.api.support.Api.createCard;
-import static com.processing.api.support.Api.gateway;
-import static com.processing.api.support.Api.pan;
+import static com.processing.api.support.Api.GATEWAY;
 import static com.processing.api.support.Api.setStatus;
-import static com.processing.api.support.Api.stan;
 import static com.processing.api.support.Transactions.transaction;
+import static com.processing.api.support.Api.pan;
+import static com.processing.api.support.Api.stan;
 import static io.restassured.RestAssured.given;
 import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
 import static org.awaitility.Awaitility.await;
@@ -39,7 +39,7 @@ class TransactionsApiTest {
         Card card = createCard();
         String stan = stan();
 
-        Response approved = given().spec(gateway()).body(transaction(card.pan(), stan, 1_000))
+        Response approved = given().spec(GATEWAY).body(transaction(card.pan(), stan, 1_000))
                 .when().post("/api/transactions")
                 .then().statusCode(200)
                 .header("Content-Type", containsString("application/json"))
@@ -55,7 +55,7 @@ class TransactionsApiTest {
                 .extract().response();
 
         await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> given().spec(gateway())
+                .untilAsserted(() -> given().spec(GATEWAY)
                         .queryParam("pan", card.pan())
                         .when().get("/api/transactions/search")
                         .then().statusCode(200)
@@ -65,14 +65,14 @@ class TransactionsApiTest {
                         .body("transactions.find { it.stan == '" + stan + "' }.rrn",
                                 equalTo(approved.path("rrn"))));
 
-        given().spec(cardManagement()).get("/api/cards/{pan}", card.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", card.pan())
                 .then().statusCode(200).body("availableBalance", equalTo(9_999_000));
     }
 
     @Test
     void shouldDeclineUnknownBinAndMissingCard() {
         String unknownBinStan = stan();
-        given().spec(gateway()).body(transaction(pan("999999"), unknownBinStan, 1_000))
+        given().spec(GATEWAY).body(transaction(pan("999999"), unknownBinStan, 1_000))
                 .when().post("/api/transactions")
                 .then().statusCode(200)
                 .body("mti", equalTo("0110"))
@@ -83,7 +83,7 @@ class TransactionsApiTest {
                 .body("status", equalTo("DECLINED"))
                 .body("declineReason", equalTo("CARD_NOT_FOUND"));
 
-        given().spec(gateway()).body(transaction(pan(BIN), stan(), 1_000))
+        given().spec(GATEWAY).body(transaction(pan(BIN), stan(), 1_000))
                 .when().post("/api/transactions")
                 .then().statusCode(200)
                 .body("responseCode", equalTo("14"))
@@ -101,7 +101,7 @@ class TransactionsApiTest {
             setStatus(card.pan(), status);
         }
 
-        given().spec(gateway()).body(transaction(card.pan(), stan(), amount))
+        given().spec(GATEWAY).body(transaction(card.pan(), stan(), amount))
                 .when().post("/api/transactions")
                 .then().statusCode(200)
                 .body("responseCode", equalTo(code))
@@ -122,7 +122,7 @@ class TransactionsApiTest {
     @Test
     void shouldDeclineByMonthlyLimitAndExpiredDate() {
         Card monthly = createCard(10_000_000, 1_000, 10_000_000);
-        given().spec(gateway()).body(transaction(monthly.pan(), stan(), 5_000))
+        given().spec(GATEWAY).body(transaction(monthly.pan(), stan(), 5_000))
                 .when().post("/api/transactions")
                 .then().statusCode(200)
                 .body("responseCode", equalTo("61"))
@@ -133,7 +133,7 @@ class TransactionsApiTest {
         Map<String, Object> futureRequest = transaction(expired.pan(), stan(), 1_000);
         futureRequest.put("transmissionDateTime",
                 Instant.now().plus(4 * 365, ChronoUnit.DAYS).toString());
-        given().spec(gateway()).body(futureRequest)
+        given().spec(GATEWAY).body(futureRequest)
                 .when().post("/api/transactions")
                 .then().statusCode(200)
                 .body("responseCode", equalTo("54"))
@@ -151,7 +151,7 @@ class TransactionsApiTest {
             body.put(field, value);
         }
 
-        given().spec(gateway()).body(body)
+        given().spec(GATEWAY).body(body)
                 .when().post("/api/transactions")
                 .then().statusCode(400)
                 .body("error", equalTo("VALIDATION_ERROR"))
@@ -186,7 +186,7 @@ class TransactionsApiTest {
 
     @Test
     void shouldRejectMalformedJson() {
-        given().spec(gateway()).body("{\"mti\":")
+        given().spec(GATEWAY).body("{\"mti\":")
                 .when().post("/api/transactions")
                 .then().statusCode(400)
                 .body("error", equalTo("VALIDATION_ERROR"))
@@ -197,13 +197,13 @@ class TransactionsApiTest {
     @Test
     void shouldNotStoreTransactionRejectedByGateway() {
         String pan = pan(BIN);
-        given().spec(gateway()).body(transaction(pan, stan(), 0))
+        given().spec(GATEWAY).body(transaction(pan, stan(), 0))
                 .when().post("/api/transactions")
                 .then().statusCode(400).body("error", equalTo("VALIDATION_ERROR"));
 
         await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3))
                 .pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> given().spec(gateway())
+                .untilAsserted(() -> given().spec(GATEWAY)
                         .queryParam("pan", pan)
                         .when().get("/api/transactions/search")
                         .then().statusCode(200)

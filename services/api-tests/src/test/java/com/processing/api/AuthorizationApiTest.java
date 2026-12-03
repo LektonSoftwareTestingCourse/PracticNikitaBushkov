@@ -7,19 +7,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static com.processing.api.support.Api.BIN;
-import static com.processing.api.support.Api.authorization;
-import static com.processing.api.support.Api.cardManagement;
+import static com.processing.api.support.Api.AUTHORIZATION;
+import static com.processing.api.support.Api.CARD_MANAGEMENT;
 import static com.processing.api.support.Api.createCard;
-import static com.processing.api.support.Api.issuerId;
-import static com.processing.api.support.Api.pan;
-import static com.processing.api.support.Api.rollback;
-import static com.processing.api.support.Api.rrn;
 import static com.processing.api.support.Api.setStatus;
-import static com.processing.api.support.Api.stan;
 import static com.processing.api.support.Transactions.internalTransaction;
+import static com.processing.api.support.Api.pan;
+import static com.processing.api.support.Api.stan;
 import static io.restassured.RestAssured.given;
 import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
 import static org.hamcrest.Matchers.equalTo;
@@ -31,7 +29,7 @@ class AuthorizationApiTest {
     void shouldAuthorizeDirectlyAndValidateRequest() {
         Card card = createCard();
         String stan = stan();
-        given().spec(authorization())
+        given().spec(AUTHORIZATION)
                 .body(internalTransaction(card.pan(), stan, 1_000, card.issuerId()))
                 .when().post("/api/internal/authorize")
                 .then().statusCode(200)
@@ -42,16 +40,16 @@ class AuthorizationApiTest {
                 .body("status", equalTo("APPROVED"))
                 .body("declineReason", nullValue());
 
-        given().spec(authorization()).body("{\"pan\":\"4000001234567890\"}")
+        given().spec(AUTHORIZATION).body("{\"pan\":\"4000001234567890\"}")
                 .when().post("/api/internal/authorize")
                 .then().statusCode(400).body("status", equalTo(400)).body("error", equalTo("Bad Request"));
-        given().spec(authorization()).when().get("/api/internal/authorize").then().statusCode(405);
+        given().spec(AUTHORIZATION).when().get("/api/internal/authorize").then().statusCode(405);
     }
 
     @Test
     void shouldReturnNotFoundForUnknownCardDirectly() {
-        given().spec(authorization())
-                .body(internalTransaction(pan(BIN), stan(), 1_000, issuerId()))
+        given().spec(AUTHORIZATION)
+                .body(internalTransaction(pan(BIN), stan(), 1_000, "ISS001"))
                 .when().post("/api/internal/authorize")
                 .then().statusCode(404)
                 .body("responseCode", equalTo("14"))
@@ -70,7 +68,7 @@ class AuthorizationApiTest {
             setStatus(card.pan(), cardStatus);
         }
 
-        given().spec(authorization())
+        given().spec(AUTHORIZATION)
                 .body(internalTransaction(card.pan(), stan(), amount, card.issuerId()))
                 .when().post("/api/internal/authorize")
                 .then().statusCode(httpStatus)
@@ -90,35 +88,35 @@ class AuthorizationApiTest {
     @Test
     void shouldRollbackApprovedTransactionAndRejectRepeat() {
         Card card = createCard();
-        Response approved = given().spec(authorization())
+        Response approved = given().spec(AUTHORIZATION)
                 .body(internalTransaction(card.pan(), stan(), 1_000, card.issuerId()))
                 .when().post("/api/internal/authorize")
                 .then().statusCode(200).extract().response();
         String rrn = approved.path("rrn");
 
-        given().spec(cardManagement()).get("/api/cards/{pan}", card.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", card.pan())
                 .then().statusCode(200).body("availableBalance", equalTo(9_999_000));
-        given().spec(authorization()).body(rollback(card.pan(), 1_000, rrn))
+        given().spec(AUTHORIZATION).body(Map.of("pan", card.pan(), "amount", 1_000, "rrn", rrn))
                 .when().post("/api/internal/rollback")
                 .then().statusCode(200)
                 .body("rrn", equalTo(rrn))
                 .body("responseCode", equalTo("00"))
                 .body("status", equalTo("APPROVED"))
                 .body("declineReason", nullValue());
-        given().spec(cardManagement()).get("/api/cards/{pan}", card.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", card.pan())
                 .then().statusCode(200).body("availableBalance", equalTo(10_000_000));
 
-        given().spec(authorization()).body(rollback(card.pan(), 1_000, rrn))
+        given().spec(AUTHORIZATION).body(Map.of("pan", card.pan(), "amount", 1_000, "rrn", rrn))
                 .when().post("/api/internal/rollback")
                 .then().statusCode(409)
                 .body("responseCode", equalTo("05"))
                 .body("declineReason", equalTo("ALREADY_ROLLED_BACK"));
-        given().spec(authorization()).body(rollback(card.pan(), 1_000, rrn()))
+        given().spec(AUTHORIZATION).body(Map.of("pan", card.pan(), "amount", 1_000, "rrn", "000000000001"))
                 .when().post("/api/internal/rollback")
                 .then().statusCode(404)
                 .body("responseCode", equalTo("14"))
                 .body("declineReason", equalTo("TRANSACTION_NOT_FOUND"));
-        given().spec(authorization()).body(rollback(card.pan(), 0, rrn()))
+        given().spec(AUTHORIZATION).body(Map.of("pan", card.pan(), "amount", 0, "rrn", "000000000002"))
                 .when().post("/api/internal/rollback")
                 .then().statusCode(400).body("status", equalTo(400));
     }

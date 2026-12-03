@@ -8,19 +8,20 @@ import java.util.Map;
 import java.util.UUID;
 
 import static com.processing.api.support.Api.BIN;
-import static com.processing.api.support.Api.gateway;
-import static com.processing.api.support.Api.issuerId;
-import static com.processing.api.support.Api.logger;
-import static com.processing.api.support.Api.mcc;
-import static com.processing.api.support.Api.merchantId;
+import static com.processing.api.support.Api.GATEWAY;
+import static com.processing.api.support.Api.LOGGER;
+import static com.processing.api.support.Transactions.storedApproved;
 import static com.processing.api.support.Api.pan;
 import static com.processing.api.support.Api.stan;
-import static com.processing.api.support.Transactions.storedApproved;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 
 class LoggerApiTest {
+
+    private static final String MERCHANT_ID = "MERCH0000000001";
+    private static final String MCC = "5411";
+    private static final String ISSUER_ID = "ISS001";
 
     @Test
     void shouldStoreLogIdempotently() {
@@ -28,14 +29,14 @@ class LoggerApiTest {
         String stan = stan();
         UUID id = UUID.randomUUID();
         Map<String, Object> first = storedApproved(
-                id, pan, stan, merchantId(), mcc(), issuerId(), Instant.now());
+                id, pan, stan, MERCHANT_ID, MCC, ISSUER_ID, Instant.now());
 
-        given().spec(logger()).body(first)
+        given().spec(LOGGER).body(first)
                 .when().post("/api/internal/log")
                 .then().statusCode(201)
                 .body("id", equalTo(id.toString()))
                 .body("status", equalTo("stored"));
-        given().spec(logger()).body(first)
+        given().spec(LOGGER).body(first)
                 .when().post("/api/internal/log")
                 .then().statusCode(200)
                 .body("id", equalTo(id.toString()))
@@ -43,20 +44,20 @@ class LoggerApiTest {
 
         Map<String, Object> retry = new LinkedHashMap<>(first);
         retry.put("createdAt", Instant.now().plusSeconds(10).toString());
-        given().spec(logger()).body(retry)
+        given().spec(LOGGER).body(retry)
                 .when().post("/api/internal/log")
                 .then().statusCode(200)
                 .body("createdAt", equalTo(first.get("createdAt")));
 
         Map<String, Object> conflict = new LinkedHashMap<>(first);
         conflict.put("amount", 999_999);
-        given().spec(logger()).body(conflict)
+        given().spec(LOGGER).body(conflict)
                 .when().post("/api/internal/log")
                 .then().statusCode(409)
                 .body("error", equalTo("Transaction conflict"))
                 .body("message", containsString(id.toString()));
 
-        given().spec(gateway()).queryParam("pan", pan)
+        given().spec(GATEWAY).queryParam("pan", pan)
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(1))
                 .body("transactions[0].id", equalTo(id.toString()));
@@ -65,9 +66,9 @@ class LoggerApiTest {
     @Test
     void shouldValidateInternalLogRequest() {
         Map<String, Object> body = storedApproved(
-                UUID.randomUUID(), pan(BIN), stan(), merchantId(), mcc(), issuerId(), Instant.now());
+                UUID.randomUUID(), pan(BIN), stan(), MERCHANT_ID, MCC, ISSUER_ID, Instant.now());
         body.remove("stan");
-        given().spec(logger()).body(body)
+        given().spec(LOGGER).body(body)
                 .when().post("/api/internal/log")
                 .then().statusCode(400)
                 .body("error", equalTo("Validation error"))
@@ -75,15 +76,15 @@ class LoggerApiTest {
 
         body.put("stan", stan());
         body.put("pan", "123");
-        given().spec(logger()).body(body)
+        given().spec(LOGGER).body(body)
                 .when().post("/api/internal/log")
                 .then().statusCode(400).body("message", containsString("pan"));
 
-        given().spec(logger()).body("{\"id\":")
+        given().spec(LOGGER).body("{\"id\":")
                 .when().post("/api/internal/log")
                 .then().statusCode(400)
                 .body("error", equalTo("Invalid request body"));
-        given().spec(logger()).when().get("/api/internal/log")
+        given().spec(LOGGER).when().get("/api/internal/log")
                 .then().statusCode(405).body("error", equalTo("Method not allowed"));
     }
 }

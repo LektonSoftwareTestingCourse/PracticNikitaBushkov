@@ -14,11 +14,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.stream.Stream;
 
 import static com.processing.api.support.Api.BIN;
-import static com.processing.api.support.Api.gateway;
-import static com.processing.api.support.Api.pan;
-import static com.processing.api.support.Api.reason;
+import static com.processing.api.support.Api.GATEWAY;
 import static com.processing.api.support.Transactions.seedApproved;
 import static com.processing.api.support.Transactions.seedDeclined;
+import static com.processing.api.support.Api.pan;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
@@ -37,48 +36,48 @@ class QueryApiTest {
         String pan = pan(BIN);
         Seed first = seedApproved(pan, Instant.now());
         seedApproved(pan, Instant.now());
-        seedDeclined(pan, reason(), Instant.now());
+        seedDeclined(pan, "TEST_DECLINE_REASON", Instant.now());
 
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan)
                 .when().get("/api/transactions/search")
                 .then().statusCode(200)
                 .body("total", equalTo(3))
                 .body("transactions.status", org.hamcrest.Matchers.hasItem("DECLINED"));
 
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan).queryParam("merchantId", first.merchantId())
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(1))
                 .body("transactions[0].id", equalTo(first.id().toString()));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan).queryParam("mcc", first.mcc())
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(1));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan).queryParam("issuerId", first.issuerId())
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(1));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan).queryParam("status", "DECLINED")
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(1))
                 .body("transactions.status", everyItem(equalTo("DECLINED")));
 
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan).queryParam("limit", 2).queryParam("offset", 0)
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(3)).body("transactions", hasSize(2));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan).queryParam("limit", 2).queryParam("offset", 2)
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(3)).body("transactions", hasSize(1));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan).queryParam("limit", 2).queryParam("offset", 10)
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(3)).body("transactions", empty());
 
-        given().spec(gateway()).queryParam("pan", pan(BIN))
+        given().spec(GATEWAY).queryParam("pan", pan(BIN))
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(0)).body("transactions", empty());
     }
@@ -88,22 +87,22 @@ class QueryApiTest {
         String pan = pan(BIN);
         seedApproved(pan, Instant.parse("2021-03-15T12:00:00Z"));
         seedApproved(pan, Instant.now());
-        String declineReason = reason();
+        String declineReason = "TEST_DECLINE_REASON";
         Seed declined = seedDeclined(pan, declineReason, Instant.now());
 
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan)
                 .queryParam("dateFrom", "2021-03-15").queryParam("dateTo", "2021-03-15")
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(1))
                 .body("transactions[0].transmissionDateTime", containsString("2021-03-15"));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan)
                 .queryParam("declineReason", declineReason.replace("_", " ").toLowerCase())
                 .when().get("/api/transactions/search")
                 .then().statusCode(200).body("total", equalTo(1))
                 .body("transactions[0].id", equalTo(declined.id().toString()));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("pan", pan)
                 .queryParam("dateFrom", LocalDate.now(ZoneOffset.UTC).toString())
                 .when().get("/api/transactions/search")
@@ -113,7 +112,7 @@ class QueryApiTest {
     @ParameterizedTest
     @MethodSource("invalidSearchParameters")
     void shouldRejectInvalidSearchParameters(String parameter, String value, String message) {
-        given().spec(gateway()).queryParam(parameter, value)
+        given().spec(GATEWAY).queryParam(parameter, value)
                 .when().get("/api/transactions/search")
                 .then().statusCode(400)
                 .body("error", equalTo("Validation error"))
@@ -132,7 +131,7 @@ class QueryApiTest {
 
     @Test
     void shouldRejectInvertedDateRange() {
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("dateFrom", "2026-06-02").queryParam("dateTo", "2026-06-01")
                 .when().get("/api/transactions/search")
                 .then().statusCode(400)
@@ -145,7 +144,7 @@ class QueryApiTest {
         String pan = pan(BIN);
         seedApproved(pan, Instant.now());
 
-        Response response = given().spec(gateway()).queryParam("pan", pan)
+        Response response = given().spec(GATEWAY).queryParam("pan", pan)
                 .when().get("/api/transactions/export")
                 .then().statusCode(200)
                 .header("Content-Type", containsString("text/csv"))
@@ -161,9 +160,9 @@ class QueryApiTest {
     @Test
     void shouldReturnDashboardStatsAndRecentTransactions() {
         seedApproved(pan(BIN), Instant.now());
-        seedDeclined(pan(BIN), reason(), Instant.now());
+        seedDeclined(pan(BIN), "TEST_DECLINE_REASON", Instant.now());
 
-        Response stats = given().spec(gateway()).when().get("/api/dashboard/stats")
+        Response stats = given().spec(GATEWAY).when().get("/api/dashboard/stats")
                 .then().statusCode(200)
                 .body("approvedCount", greaterThanOrEqualTo(1))
                 .body("declinedCount", greaterThanOrEqualTo(1))
@@ -172,7 +171,7 @@ class QueryApiTest {
         long total = stats.jsonPath().getLong("totalTransactions");
         assertEquals(total, stats.jsonPath().getLong("approvedCount") + stats.jsonPath().getLong("declinedCount"));
 
-        given().spec(gateway()).queryParam("limit", 1)
+        given().spec(GATEWAY).queryParam("limit", 1)
                 .when().get("/api/dashboard/recent")
                 .then().statusCode(200)
                 .body("size()", equalTo(1))
@@ -180,7 +179,7 @@ class QueryApiTest {
                 .body("[0].pan", notNullValue())
                 .body("[0].createdAt", notNullValue());
 
-        given().spec(gateway()).queryParam("limit", 0)
+        given().spec(GATEWAY).queryParam("limit", 0)
                 .when().get("/api/dashboard/recent")
                 .then().statusCode(400).body("error", equalTo("Validation error"));
     }
@@ -188,11 +187,11 @@ class QueryApiTest {
     @Test
     void shouldReturnChartsAndValidateGranularity() {
         seedApproved(pan(BIN), Instant.now());
-        seedDeclined(pan(BIN), reason(), Instant.now());
+        seedDeclined(pan(BIN), "TEST_DECLINE_REASON", Instant.now());
         Instant from = Instant.now().minus(2, ChronoUnit.DAYS);
         Instant to = Instant.now().plus(1, ChronoUnit.DAYS);
 
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("granularity", "day")
                 .queryParam("from", from.toString()).queryParam("to", to.toString())
                 .when().get("/api/dashboard/charts")
@@ -202,10 +201,10 @@ class QueryApiTest {
                 .body("[0].approved", notNullValue())
                 .body("[0].declined", notNullValue());
 
-        given().spec(gateway()).queryParam("granularity", "week")
+        given().spec(GATEWAY).queryParam("granularity", "week")
                 .when().get("/api/dashboard/charts")
                 .then().statusCode(400).body("error", equalTo("Validation error"));
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("from", "2026-12-31T00:00:00Z").queryParam("to", "2026-01-01T00:00:00Z")
                 .when().get("/api/dashboard/charts")
                 .then().statusCode(400).body("error", equalTo("Validation error"));
@@ -213,7 +212,7 @@ class QueryApiTest {
 
     @Test
     void shouldRejectInvalidExportLimit() {
-        given().spec(gateway()).queryParam("limit", 0)
+        given().spec(GATEWAY).queryParam("limit", 0)
                 .when().get("/api/transactions/export")
                 .then().statusCode(400).body("error", equalTo("Validation error"));
     }

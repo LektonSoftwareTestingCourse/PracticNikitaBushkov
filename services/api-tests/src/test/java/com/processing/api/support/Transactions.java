@@ -5,16 +5,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.processing.api.support.Api.issuerId;
-import static com.processing.api.support.Api.logger;
-import static com.processing.api.support.Api.mcc;
-import static com.processing.api.support.Api.merchantId;
-import static com.processing.api.support.Api.rrn;
+import static com.processing.api.support.Api.LOGGER;
 import static com.processing.api.support.Api.stan;
 import static io.restassured.RestAssured.given;
 
 public final class Transactions {
+
+    private static final AtomicInteger SEQ = new AtomicInteger(1);
 
     private Transactions() {
     }
@@ -61,13 +60,14 @@ public final class Transactions {
 
     private static Seed seed(String pan, String status, String reason, Instant time) {
         UUID id = UUID.randomUUID();
+        int number = SEQ.getAndIncrement();
         String stan = stan();
-        String merchantId = merchantId();
-        String mcc = mcc();
-        String issuerId = issuerId();
+        String merchantId = String.format("MERCH%010d", number);
+        String mcc = String.format("%04d", 5000 + number);
+        String issuerId = String.format("ISS%06d", number);
         Map<String, Object> body = stored(id, pan, stan, status, reason, merchantId, mcc, issuerId, time);
 
-        given().spec(logger()).body(body)
+        given().spec(LOGGER).body(body)
                 .when().post("/api/internal/log")
                 .then().statusCode(201);
 
@@ -82,7 +82,7 @@ public final class Transactions {
         body.put("id", id.toString());
         body.put("mti", "0100");
         body.put("stan", stan);
-        body.put("rrn", rrn());
+        body.put("rrn", "123456789012");
         body.put("pan", pan);
         body.put("processingCode", "000000");
         body.put("amount", 1500);

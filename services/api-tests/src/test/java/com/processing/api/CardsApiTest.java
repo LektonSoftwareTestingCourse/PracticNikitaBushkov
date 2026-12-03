@@ -15,16 +15,12 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static com.processing.api.support.Api.BIN;
-import static com.processing.api.support.Api.bulk;
 import static com.processing.api.support.Api.cardBody;
-import static com.processing.api.support.Api.cardManagement;
+import static com.processing.api.support.Api.CARD_MANAGEMENT;
 import static com.processing.api.support.Api.createCard;
-import static com.processing.api.support.Api.gateway;
-import static com.processing.api.support.Api.pan;
-import static com.processing.api.support.Api.reserve;
-import static com.processing.api.support.Api.rollback;
-import static com.processing.api.support.Api.rrn;
+import static com.processing.api.support.Api.GATEWAY;
 import static com.processing.api.support.Api.setStatus;
+import static com.processing.api.support.Api.pan;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -41,7 +37,7 @@ class CardsApiTest {
     @Test
     void shouldCreateReadAndDeleteCard() {
         Response created = given()
-                .spec(gateway())
+                .spec(GATEWAY)
                 .body(cardBody(BIN, 1_000_000, 10_000_000, 5_000_000))
                 .when()
                 .post("/api/cards")
@@ -57,33 +53,33 @@ class CardsApiTest {
         String pan = created.path("pan");
         assertTrue(isLuhnValid(pan), "PAN must pass the Luhn check");
 
-        given().spec(gateway()).get("/api/cards/{pan}", pan)
+        given().spec(GATEWAY).get("/api/cards/{pan}", pan)
                 .then().statusCode(200)
                 .header("X-Cache", equalTo("MISS"))
                 .body("id", equalTo(created.path("id")))
                 .body("pan", equalTo(pan));
-        given().spec(gateway()).get("/api/cards/{pan}", pan)
+        given().spec(GATEWAY).get("/api/cards/{pan}", pan)
                 .then().statusCode(200)
                 .header("X-Cache", equalTo("HIT"));
 
-        given().spec(gateway()).get("/api/cards/{pan}", pan("400000"))
+        given().spec(GATEWAY).get("/api/cards/{pan}", pan("400000"))
                 .then().statusCode(404)
                 .body("error", equalTo("CardNotFoundException"))
                 .body("serviceName", equalTo("card-management"));
-        given().spec(gateway()).get("/api/cards/{pan}", "123")
+        given().spec(GATEWAY).get("/api/cards/{pan}", "123")
                 .then().statusCode(400)
                 .body("error", equalTo("ConstraintViolationException"));
 
-        given().spec(gateway()).delete("/api/cards/{pan}", "123")
+        given().spec(GATEWAY).delete("/api/cards/{pan}", "123")
                 .then().statusCode(400)
                 .body("error", equalTo("ConstraintViolationException"));
 
-        given().spec(gateway()).delete("/api/cards/{pan}", pan).then().statusCode(204);
-        given().spec(gateway()).delete("/api/cards/{pan}", pan)
+        given().spec(GATEWAY).delete("/api/cards/{pan}", pan).then().statusCode(204);
+        given().spec(GATEWAY).delete("/api/cards/{pan}", pan)
                 .then().statusCode(404)
                 .body("error", equalTo("CardNotFoundException"));
 
-        given().spec(gateway()).body(cardBody("999999", 1_000_000, 10_000_000, 5_000_000))
+        given().spec(GATEWAY).body(cardBody("999999", 1_000_000, 10_000_000, 5_000_000))
                 .when().post("/api/cards")
                 .then().statusCode(404).body("error", equalTo("BinNotFoundException"));
     }
@@ -97,7 +93,7 @@ class CardsApiTest {
         patch.put("monthlyLimit", 50_000);
         patch.put("availableBalance", 7_000);
 
-        given().spec(gateway()).body(patch)
+        given().spec(GATEWAY).body(patch)
                 .when().patch("/api/cards/{pan}", card.pan())
                 .then().statusCode(200)
                 .body("pan", equalTo(card.pan()))
@@ -105,16 +101,16 @@ class CardsApiTest {
                 .body("dailyLimit", equalTo(5_000))
                 .body("availableBalance", equalTo(7_000));
 
-        given().spec(cardManagement()).get("/api/cards/{pan}", card.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", card.pan())
                 .then().statusCode(200)
                 .body("status", equalTo("BLOCKED"))
                 .body("availableBalance", equalTo(7_000));
 
-        given().spec(gateway()).body(Map.of("dailyLimit", -1))
+        given().spec(GATEWAY).body(Map.of("dailyLimit", -1))
                 .when().patch("/api/cards/{pan}", card.pan())
                 .then().statusCode(400)
                 .body("error", equalTo("MethodArgumentNotValidException"));
-        given().spec(gateway()).body(Map.of("status", "BLOCKED"))
+        given().spec(GATEWAY).body(Map.of("status", "BLOCKED"))
                 .when().patch("/api/cards/{pan}", pan("400000"))
                 .then().statusCode(404).body("error", equalTo("CardNotFoundException"));
     }
@@ -122,7 +118,7 @@ class CardsApiTest {
     @Test
     void shouldListCardsByBinStatusAndPeriod() {
         Card card = createCard();
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("bin", BIN)
                 .queryParam("status", "ACTIVE")
                 .queryParam("limit", 100)
@@ -133,7 +129,7 @@ class CardsApiTest {
                 .body("cards.size()", greaterThanOrEqualTo(1));
 
         Instant created = Instant.parse(card.createdAt());
-        given().spec(gateway())
+        given().spec(GATEWAY)
                 .queryParam("issuerId", card.issuerId())
                 .queryParam("startDate", created.minusSeconds(1).toString())
                 .queryParam("endDate", created.plusSeconds(1).toString())
@@ -142,7 +138,7 @@ class CardsApiTest {
                 .then().statusCode(200)
                 .body("cards.id", hasItem(card.id()));
 
-        given().spec(gateway()).queryParam("offset", 100_000)
+        given().spec(GATEWAY).queryParam("offset", 100_000)
                 .when().get("/api/cards")
                 .then().statusCode(200).body("cards", hasSize(0));
     }
@@ -150,7 +146,7 @@ class CardsApiTest {
     @ParameterizedTest
     @MethodSource("invalidCardQueries")
     void shouldRejectInvalidCardQuery(String name, String value, int status, String error, String message) {
-        given().spec(gateway()).queryParam(name, value)
+        given().spec(GATEWAY).queryParam(name, value)
                 .when().get("/api/cards")
                 .then().statusCode(status)
                 .body("error", equalTo(error))
@@ -169,7 +165,7 @@ class CardsApiTest {
 
     @Test
     void shouldGenerateCardsAndValidateRequest() {
-        given().spec(gateway()).body(Map.of("count", 2, "bins", List.of("400002")))
+        given().spec(GATEWAY).body(Map.of("count", 2, "bins", List.of("400002")))
                 .when().post("/api/cards/generate")
                 .then().statusCode(201)
                 .body("generated", equalTo(2))
@@ -177,13 +173,13 @@ class CardsApiTest {
                 .body("cards.bin", everyItem(equalTo("400002")))
                 .body("cards.status", everyItem(oneOf("ACTIVE", "INACTIVE", "BLOCKED", "EXPIRED")));
 
-        given().spec(gateway()).body(Map.of("count", 0, "bins", List.of("400002")))
+        given().spec(GATEWAY).body(Map.of("count", 0, "bins", List.of("400002")))
                 .when().post("/api/cards/generate")
                 .then().statusCode(400).body("error", equalTo("MethodArgumentNotValidException"));
-        given().spec(gateway()).body(Map.of("count", 10_001, "bins", List.of("400002")))
+        given().spec(GATEWAY).body(Map.of("count", 10_001, "bins", List.of("400002")))
                 .when().post("/api/cards/generate")
                 .then().statusCode(400).body("error", equalTo("CardGenerationLimitException"));
-        given().spec(gateway()).body(Map.of("count", 1, "bins", List.of("999999")))
+        given().spec(GATEWAY).body(Map.of("count", 1, "bins", List.of("999999")))
                 .when().post("/api/cards/generate")
                 .then().statusCode(404).body("error", equalTo("BinNotFoundException"));
     }
@@ -191,27 +187,27 @@ class CardsApiTest {
     @Test
     void shouldReserveAndRollbackFunds() {
         Card card = createCard();
-        String rrn = rrn();
+        String rrn = "123456789012";
 
-        given().spec(gateway()).body(reserve(1_000, rrn))
+        given().spec(GATEWAY).body(Map.of("amount", 1_000, "rrn", rrn))
                 .when().post("/api/cards/{pan}/reserve", card.pan())
                 .then().statusCode(200).body("availableBalance", equalTo(9_999_000));
-        given().spec(gateway()).body(rollback(card.pan(), 1_000, rrn))
+        given().spec(GATEWAY).body(Map.of("pan", card.pan(), "amount", 1_000, "rrn", rrn))
                 .when().post("/api/cards/{pan}/rollback", card.pan())
                 .then().statusCode(200).body("availableBalance", equalTo(10_000_000));
-        given().spec(gateway()).body(rollback(card.pan(), 1_000, rrn))
+        given().spec(GATEWAY).body(Map.of("pan", card.pan(), "amount", 1_000, "rrn", rrn))
                 .when().post("/api/cards/{pan}/rollback", card.pan())
                 .then().statusCode(409)
                 .body("error", equalTo("RollbackAlreadySatisfiedException"))
                 .body("serviceName", equalTo("card-management"));
 
-        given().spec(gateway()).body(rollback(card.pan(), 1_000, rrn()))
+        given().spec(GATEWAY).body(Map.of("pan", card.pan(), "amount", 1_000, "rrn", "123456789013"))
                 .when().post("/api/cards/{pan}/rollback", card.pan())
                 .then().statusCode(404).body("error", equalTo("ReservationNotFoundException"));
-        given().spec(gateway()).body(rollback(card.pan(), 0, rrn()))
+        given().spec(GATEWAY).body(Map.of("pan", card.pan(), "amount", 0, "rrn", "123456789014"))
                 .when().post("/api/cards/{pan}/rollback", card.pan())
                 .then().statusCode(400).body("error", equalTo("MethodArgumentNotValidException"));
-        given().spec(gateway()).body(reserve(1_000, rrn()))
+        given().spec(GATEWAY).body(Map.of("amount", 1_000, "rrn", "123456789015"))
                 .when().post("/api/cards/{pan}/reserve", pan("400000"))
                 .then().statusCode(404).body("error", equalTo("CardNotFoundException"));
     }
@@ -219,24 +215,24 @@ class CardsApiTest {
     @Test
     void shouldRejectReserveWithoutFundsOrDuplicateRrn() {
         Card poor = createCard(1_000_000, 10_000_000, 500);
-        given().spec(gateway()).body(reserve(1_000, rrn()))
+        given().spec(GATEWAY).body(Map.of("amount", 1_000, "rrn", "123456789016"))
                 .when().post("/api/cards/{pan}/reserve", poor.pan())
                 .then().statusCode(402)
                 .body("error", equalTo("InsufficientFundsException"))
                 .body("message", equalTo("Not enough funds on this account"));
-        given().spec(cardManagement()).get("/api/cards/{pan}", poor.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", poor.pan())
                 .then().statusCode(200).body("availableBalance", equalTo(500));
 
         Card card = createCard();
-        String rrn = rrn();
-        given().spec(gateway()).body(reserve(1_000, rrn))
+        String rrn = "123456789017";
+        given().spec(GATEWAY).body(Map.of("amount", 1_000, "rrn", rrn))
                 .when().post("/api/cards/{pan}/reserve", card.pan())
                 .then().statusCode(200);
-        given().spec(gateway()).body(reserve(1_000, rrn))
+        given().spec(GATEWAY).body(Map.of("amount", 1_000, "rrn", rrn))
                 .when().post("/api/cards/{pan}/reserve", card.pan())
                 .then().statusCode(409)
                 .body("error", equalTo("ReservationAlreadyExistsException"));
-        given().spec(cardManagement()).get("/api/cards/{pan}", card.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", card.pan())
                 .then().statusCode(200).body("availableBalance", equalTo(9_999_000));
     }
 
@@ -244,7 +240,7 @@ class CardsApiTest {
     @MethodSource("invalidReserveRequests")
     void shouldRejectInvalidReserveRequest(long amount, String rrn, String message) {
         Card card = createCard();
-        given().spec(gateway()).body(reserve(amount, rrn))
+        given().spec(GATEWAY).body(Map.of("amount", amount, "rrn", rrn))
                 .when().post("/api/cards/{pan}/reserve", card.pan())
                 .then().statusCode(400)
                 .body("error", equalTo("MethodArgumentNotValidException"))
@@ -264,19 +260,19 @@ class CardsApiTest {
     void shouldBulkUpdateByPansAndRejectAmbiguousRequest() {
         Card first = createCard();
         Card second = createCard();
-        given().spec(gateway()).body(bulk(List.of(first.pan(), second.pan()), "BLOCKED"))
+        given().spec(GATEWAY).body(Map.of("pans", List.of(first.pan(), second.pan()), "status", "BLOCKED"))
                 .when().post("/api/cards/bulk-update")
                 .then().statusCode(200).body("updated", equalTo(2));
-        given().spec(cardManagement()).get("/api/cards/{pan}", first.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", first.pan())
                 .then().statusCode(200).body("status", equalTo("BLOCKED"));
-        given().spec(cardManagement()).get("/api/cards/{pan}", second.pan())
+        given().spec(CARD_MANAGEMENT).get("/api/cards/{pan}", second.pan())
                 .then().statusCode(200).body("status", equalTo("BLOCKED"));
 
-        given().spec(gateway()).body(Map.of(
+        given().spec(GATEWAY).body(Map.of(
                         "pans", List.of(first.pan()), "bins", List.of(BIN), "status", "BLOCKED"))
                 .when().post("/api/cards/bulk-update")
                 .then().statusCode(400).body("message", equalTo("Only one of bin or pans must be provided"));
-        given().spec(gateway()).body(Map.of("status", "BLOCKED"))
+        given().spec(GATEWAY).body(Map.of("status", "BLOCKED"))
                 .when().post("/api/cards/bulk-update")
                 .then().statusCode(400).body("message", equalTo("Either bin or pans must be provided"));
     }
@@ -286,7 +282,7 @@ class CardsApiTest {
     void shouldRejectInvalidCardCreate(String field, Object value, String message) {
         Map<String, Object> body = cardBody(BIN, 1_000_000, 10_000_000, 5_000_000);
         body.put(field, value);
-        given().spec(gateway()).body(body)
+        given().spec(GATEWAY).body(body)
                 .when().post("/api/cards")
                 .then().statusCode(400)
                 .body("error", equalTo("MethodArgumentNotValidException"))
@@ -309,7 +305,7 @@ class CardsApiTest {
     void shouldRejectBlockedCardReserve() {
         Card card = createCard();
         setStatus(card.pan(), "BLOCKED");
-        given().spec(gateway()).body(reserve(1_000, rrn()))
+        given().spec(GATEWAY).body(Map.of("amount", 1_000, "rrn", "123456789018"))
                 .when().post("/api/cards/{pan}/reserve", card.pan())
                 .then().statusCode(409)
                 .body("error", equalTo("IllegalStateException"))

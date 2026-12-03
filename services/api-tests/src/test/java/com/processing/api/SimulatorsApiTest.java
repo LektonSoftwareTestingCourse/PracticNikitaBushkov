@@ -10,12 +10,11 @@ import java.util.List;
 import java.util.Map;
 
 import static com.processing.api.support.Api.createCard;
-import static com.processing.api.support.Api.gateway;
-import static com.processing.api.support.Api.merchant;
-import static com.processing.api.support.Api.pan;
+import static com.processing.api.support.Api.GATEWAY;
+import static com.processing.api.support.Api.MERCHANT;
 import static com.processing.api.support.Api.setStatus;
+import static com.processing.api.support.Api.pan;
 import static com.processing.api.support.Api.stan;
-import static com.processing.api.support.Api.terminalId;
 import static io.restassured.RestAssured.given;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
@@ -32,20 +31,20 @@ class SimulatorsApiTest {
     @Test
     void shouldRunTerminalSimulationAndValidateRequest() {
         createCard();
-        given().spec(gateway()).body(runRequest(2, "normal", 100))
+        given().spec(GATEWAY).body(runRequest(2, "normal", 100))
                 .when().post("/api/simulator/terminal/run")
                 .then().statusCode(200)
                 .header("Content-Type", containsString("application/json"))
                 .body("totalSubmitted", equalTo(2))
                 .body("transactions", hasSize(2));
 
-        given().spec(gateway()).body(runRequest(0, "normal", 100))
+        given().spec(GATEWAY).body(runRequest(0, "normal", 100))
                 .when().post("/api/simulator/terminal/run")
                 .then().statusCode(400).body("error", equalTo("Validation failed"));
-        given().spec(gateway()).body(runRequest(1, "normal", 0))
+        given().spec(GATEWAY).body(runRequest(1, "normal", 0))
                 .when().post("/api/simulator/terminal/run")
                 .then().statusCode(400).body("error", equalTo("Validation failed"));
-        given().spec(gateway()).body(runRequest(1, "unknown_scenario", 100))
+        given().spec(GATEWAY).body(runRequest(1, "unknown_scenario", 100))
                 .when().post("/api/simulator/terminal/run")
                 .then().statusCode(400);
     }
@@ -56,7 +55,7 @@ class SimulatorsApiTest {
         Card blocked = createCard();
         setStatus(blocked.pan(), "BLOCKED");
 
-        Response response = given().spec(gateway()).body(runRequest(50, "declines_test", 100))
+        Response response = given().spec(GATEWAY).body(runRequest(50, "declines_test", 100))
                 .when().post("/api/simulator/terminal/run")
                 .then().statusCode(200)
                 .body("totalSubmitted", equalTo(50))
@@ -71,22 +70,22 @@ class SimulatorsApiTest {
     @Test
     void shouldStartAndStopContinuousSimulation() {
         createCard();
-        given().spec(gateway()).when().post("/api/simulator/terminal/stop")
+        given().spec(GATEWAY).when().post("/api/simulator/terminal/stop")
                 .then().statusCode(200);
 
-        given().spec(gateway()).body(Map.of("tps", 0, "transactionType", "NORMAL"))
+        given().spec(GATEWAY).body(Map.of("tps", 0, "transactionType", "NORMAL"))
                 .when().post("/api/simulator/terminal/start-continuous")
                 .then().statusCode(400).body("error", equalTo("Validation failed"));
-        given().spec(gateway()).body(Map.of("tps", 1))
+        given().spec(GATEWAY).body(Map.of("tps", 1))
                 .when().post("/api/simulator/terminal/start-continuous")
                 .then().statusCode(400);
 
         try {
-            given().spec(gateway()).body(Map.of("tps", 5, "transactionType", "NORMAL"))
+            given().spec(GATEWAY).body(Map.of("tps", 5, "transactionType", "NORMAL"))
                     .when().post("/api/simulator/terminal/start-continuous")
                     .then().statusCode(200);
         } finally {
-            given().spec(gateway()).when().post("/api/simulator/terminal/stop")
+            given().spec(GATEWAY).when().post("/api/simulator/terminal/stop")
                     .then().statusCode(200);
         }
     }
@@ -94,7 +93,7 @@ class SimulatorsApiTest {
     @Test
     void shouldRunMerchantSimulationAndReturnFee() {
         createCard();
-        Response run = given().spec(gateway()).body(runRequest(1, "grocery", 100))
+        Response run = given().spec(GATEWAY).body(runRequest(1, "grocery", 100))
                 .when().post("/api/simulator/merchant/run")
                 .then().statusCode(200)
                 .body("totalSubmitted", equalTo(1))
@@ -115,20 +114,20 @@ class SimulatorsApiTest {
         feeRequest.put("stan", stan);
         feeRequest.put("terminalId", transaction.get("terminalId"));
         feeRequest.put("amount", transaction.get("amount"));
-        given().spec(gateway()).body(feeRequest)
+        given().spec(GATEWAY).body(feeRequest)
                 .when().post("/api/simulator/merchant/fee")
                 .then().statusCode(200).body("acquirerFee", notNullValue());
     }
 
     @Test
     void shouldValidateMerchantRequests() {
-        given().spec(gateway()).body(runRequest(0, "grocery", 100))
+        given().spec(GATEWAY).body(runRequest(0, "grocery", 100))
                 .when().post("/api/simulator/merchant/run")
                 .then().statusCode(400).body("error", equalTo("Invalid request"));
-        given().spec(gateway()).body(runRequest(1, "unknown_scenario", 100))
+        given().spec(GATEWAY).body(runRequest(1, "unknown_scenario", 100))
                 .when().post("/api/simulator/merchant/run")
                 .then().statusCode(400);
-        given().spec(gateway()).body(Map.of())
+        given().spec(GATEWAY).body(Map.of())
                 .when().post("/api/simulator/merchant/fee")
                 .then().statusCode(400).body("error", equalTo("Invalid request"));
 
@@ -136,9 +135,9 @@ class SimulatorsApiTest {
         unknown.put("transmissionDateTime", "2020-01-01T00:00:00Z");
         unknown.put("pan", pan("400000"));
         unknown.put("stan", stan());
-        unknown.put("terminalId", terminalId());
+        unknown.put("terminalId", "TERM0001");
         unknown.put("amount", 1000);
-        given().spec(gateway()).body(unknown)
+        given().spec(GATEWAY).body(unknown)
                 .when().post("/api/simulator/merchant/fee")
                 .then().statusCode(404)
                 .body("error", equalTo("Resource not found"))
@@ -147,7 +146,7 @@ class SimulatorsApiTest {
 
     @Test
     void shouldReturnMerchantDirectoryDirectly() {
-        given().spec(merchant()).when().get("/api/simulator/merchants")
+        given().spec(MERCHANT).when().get("/api/simulator/merchants")
                 .then().statusCode(200)
                 .header("Content-Type", containsString("application/json"))
                 .body("size()", greaterThanOrEqualTo(1))
@@ -157,7 +156,7 @@ class SimulatorsApiTest {
     }
 
     private static List<Map<String, Object>> recentMatching(String stan) {
-        return given().spec(gateway()).queryParam("limit", 50)
+        return given().spec(GATEWAY).queryParam("limit", 50)
                 .when().get("/api/dashboard/recent")
                 .then().statusCode(200)
                 .extract().jsonPath()
