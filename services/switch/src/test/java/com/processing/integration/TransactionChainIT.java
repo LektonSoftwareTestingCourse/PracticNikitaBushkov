@@ -50,7 +50,7 @@ class TransactionChainIT {
     private static final String RABBIT_USER = "guest";
     private static final String RABBIT_PASSWORD = "guest";
     private static final String JRE_IMAGE = "eclipse-temurin:21-jre-alpine";
-    private static final String SERVICE_JAR_VERSION = System.getProperty("serviceJarVersion");
+    private static final String SERVICE_JAR_VERSION = "1.0.0";
     private static final Network NETWORK = Network.newNetwork();
     private static final AtomicInteger STAN_SEQUENCE = new AtomicInteger(100000);
     private static final RestClient HTTP = RestClient.create();
