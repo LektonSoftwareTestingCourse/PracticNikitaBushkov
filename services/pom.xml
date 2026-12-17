@@ -34,6 +34,8 @@
         <testcontainers.version>1.21.4</testcontainers.version>
         <!-- E2E require docker compose; enabled via -Pe2e-tests -->
         <skipE2eTests>true</skipE2eTests>
+        <!-- API tests require docker compose; enabled via -Papi-tests -->
+        <skipApiTests>true</skipApiTests>
     </properties>
 
 
@@ -56,6 +58,7 @@
                 <module>bin-lookup</module>
                 <module>notification-service</module>
                 <module>e2e-tests</module>
+                <module>api-tests</module>
             </modules>
         </profile>
 
@@ -137,6 +140,13 @@
                     </plugin>
                 </plugins>
             </build>
+            <id>api-tests</id>
+            <modules>
+                <module>api-tests</module>
+            </modules>
+            <properties>
+                <skipApiTests>false</skipApiTests>
+            </properties>
         </profile>
 
 
