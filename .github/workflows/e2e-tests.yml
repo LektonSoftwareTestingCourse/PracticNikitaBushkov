@@ -1,0 +1,61 @@
+name: E2E Tests (Practice 7)
+
+on:
+  push:
+    paths:
+      - 'services/e2e-tests/**'
+      - 'services/pom.xml'
+      - 'docker-compose.yaml'
+      - 'docker-compose.practice-7-bugs.yml'
+      - '.env.example'
+      - '.github/workflows/e2e-tests.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'services/e2e-tests/**'
+      - 'services/pom.xml'
+      - 'docker-compose.yaml'
+      - 'docker-compose.practice-7-bugs.yml'
+      - '.env.example'
+      - '.github/workflows/e2e-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  e2e-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Start the stand and wait for health
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 600
+
+      - name: Run E2E tests
+        run: mvn -B -f services/pom.xml -pl e2e-tests -am test -DskipE2eTests=false
+
+      - name: Upload Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-surefire-reports
+          path: services/e2e-tests/target/surefire-reports/
+          if-no-files-found: warn
+
+      - name: Stand logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
+      - name: Stop the stand
+        if: always()
+        run: docker compose down -v --remove-orphans

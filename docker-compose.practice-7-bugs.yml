@@ -1,0 +1,9 @@
+# Практика 7: сборка СМП с внесёнными дефектами.
+
+services:
+  authorization:
+    image: ghcr.io/lektonsoftwaretestingcourse/smp-authorization:practice-7-bugs
+  card-management:
+    image: ghcr.io/lektonsoftwaretestingcourse/smp-card-management:practice-7-bugs
+  switch:
+    image: ghcr.io/lektonsoftwaretestingcourse/smp-switch:practice-7-bugs
