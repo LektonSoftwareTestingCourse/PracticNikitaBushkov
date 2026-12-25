@@ -13,6 +13,7 @@ name: CI Pipeline
 # PR — только для инфраструктурных изменений от преподавателей в эталонном репозитории.
 
 on:
+  workflow_dispatch:
   push:
     branches:
     - '**'
@@ -39,6 +40,10 @@ on:
 concurrency:
   group: ci-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   base-lint:
@@ -90,6 +95,60 @@ jobs:
 
     - name: Run tests and build service
       run: mvn -f services/pom.xml -P${{ matrix.service }} verify -Dcheckstyle.skip=true
+
+    - name: Find previous CI run
+      id: prev
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        prev=$(gh run list \
+          --workflow ci.yml \
+          --branch "$GITHUB_REF_NAME" \
+          --status success \
+          --limit 10 \
+          --json databaseId \
+          --jq "[.[] | select(.databaseId != ${GITHUB_RUN_ID})][0].databaseId // empty" \
+          || true)
+        echo "run_id=$prev" >> "$GITHUB_OUTPUT"
+
+    - name: Download previous Allure history
+      if: always() && steps.prev.outputs.run_id != ''
+      uses: actions/download-artifact@v4
+      with:
+        name: allure-history-${{ matrix.service || 'e2e' }}
+        path: allure-history
+        github-token: ${{ github.token }}
+        run-id: ${{ steps.prev.outputs.run_id }}
+      continue-on-error: true
+
+    - name: Restore history into results
+      if: always()
+      run: |
+        for d in $(find . -type d -name allure-results); do
+          mkdir -p "$d/history"
+          cp -r allure-history/. "$d/history/" 2>/dev/null || true
+        done
+
+    - name: Generate Allure report
+      if: always()
+      run: mvn -f "services/${{ matrix.service }}/pom.xml" allure:report
+
+    - name: Upload Allure report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: allure-report-${{ matrix.service || 'e2e' }}
+        path: services/${{ matrix.service }}/target/site/allure-maven-plugin
+        retention-days: 30
+
+    - name: Upload Allure history
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: allure-history-${{ matrix.service || 'e2e' }}
+        path: services/${{ matrix.service }}/target/site/allure-maven-plugin/history
+        retention-days: 30
 
     - name: Upload JaCoCo report
       if: always()
